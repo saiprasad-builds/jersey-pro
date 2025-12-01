@@ -1,0 +1,191 @@
+/* =========================
+   NAVBAR CONTAINER
+========================= */
+.nav {
+  max-width: 100%;
+  height: 80px;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 22px;
+  border-bottom: 1px solid #e8e8e8;
+  position: sticky;
+  top: 0;
+  z-index: 999;
+}
+
+/* =========================
+   LOGO
+========================= */
+.nav-logo {
+  font-size: 22px;
+  font-weight: 700;
+  color: #2563eb;
+  cursor: pointer;
+}
+
+/* =========================
+   DESKTOP LINKS
+========================= */
+.nav-links {
+  display: flex;
+  gap: 26px;
+  list-style: none;
+}
+
+.nav-links li a {
+  text-decoration: none;
+  color: #333;
+  font-size: 15px;
+  transition: 0.2s;
+}
+
+.nav-links li a:hover {
+  color: #2563eb;
+}
+
+/* =========================
+   DESKTOP BUTTONS
+========================= */
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Button styling */
+.nav-btn {
+  padding: 8px 14px;
+  border-radius: 6px;
+  border: 1px solid #2563eb;
+  background: transparent;
+  color: #2563eb;
+  font-size: 14px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.nav-btn.primary {
+  background: #2563eb;
+  color: white;
+}
+
+.nav-btn:hover {
+  background: #2563eb;
+  color: #fff;
+}
+
+/* =========================
+   HAMBURGER MENU
+========================= */
+.hamburger {
+  width: 28px;
+  height: 22px;
+  display: none;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+  z-index: 1001;
+}
+
+.hamburger span {
+  width: 100%;
+  height: 3px;
+  background: #333;
+  border-radius: 3px;
+  transition: 0.3s;
+}
+
+/* Hamburger animation */
+.hamburger.active span:nth-child(1) {
+  transform: translateY(9px) rotate(45deg);
+}
+
+.hamburger.active span:nth-child(2) {
+  opacity: 0;
+}
+
+.hamburger.active span:nth-child(3) {
+  transform: translateY(-9px) rotate(-45deg);
+}
+
+/* =========================
+   MOBILE RULES
+========================= */
+.mobile-buttons {
+  display: none; /* Hidden on desktop */
+}
+
+/* MOBILE VIEW */
+@media (max-width: 768px) {
+
+  /* Hide desktop buttons */
+  .nav-right {
+    display: none;
+  }
+
+  /* Show hamburger */
+  .hamburger {
+    display: flex;
+  }
+
+  /* Mobile sliding menu */
+  .nav-links {
+    position: fixed;
+    top: 64px;
+    right: -100%;
+    width: 240px;
+    height: calc(100vh - 64px);
+
+    /* ✨ Transparent blurred background */
+    background: rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+
+    flex-direction: column;
+    padding-top: 20px;
+    gap: 16px;
+
+    transition: 0.3s ease-in-out;
+    box-shadow: -3px 0 12px rgba(0, 0, 0, 0.12);
+    z-index: 1000;
+  }
+
+  /* Slide open */
+  .nav-links.open {
+    right: 0;
+  }
+
+  /* Center links */
+  .nav-links li {
+    text-align: center;
+  }
+
+  /* Show buttons inside mobile menu */
+  .mobile-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px;
+  }
+
+  /* Make text white + shadow on transparent menu */
+  .nav-links li a {
+    color: #fff;
+    text-shadow: 0px 1px 4px rgba(0,0,0,0.5);
+  }
+}
+
+/* =========================
+   BACKDROP WHEN MENU OPENS
+========================= */
+.nav-backdrop {
+  position: fixed;
+  top: 64px;
+  left: 0;
+  width: 100%;
+  height: calc(100vh - 64px);
+  background: rgba(0, 0, 0, 0.35);
+  z-index: 500;
+}

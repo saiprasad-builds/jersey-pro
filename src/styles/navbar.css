@@ -1,0 +1,185 @@
+/* =========================
+   NAVBAR MAIN
+========================= */
+.nav {
+  max-width: 100%;
+  height: 64px;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 22px;
+  border-bottom: 1px solid #e8e8e8;
+  position: sticky;
+  top: 0;
+  z-index: 999;
+}
+
+/* Logo */
+.nav-logo a {
+  text-decoration: none;
+  color: #2563eb;
+  font-weight: 700;
+  font-size: 20px;
+}
+
+/* =========================
+   DESKTOP MENU
+========================= */
+.nav-links {
+  display: flex;
+  gap: 26px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  align-items: center;
+}
+
+.nav-links li a {
+  text-decoration: none;
+  color: #333;
+  font-size: 15px;
+  transition: 0.2s ease;
+}
+
+.nav-links li a:hover {
+  color: #2563eb;
+}
+
+/* Desktop Buttons */
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.nav-btn {
+  padding: 8px 14px;
+  border-radius: 6px;
+  border: 1px solid #2563eb;
+  background: transparent;
+  color: #2563eb;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.nav-btn.primary {
+  background: #2563eb;
+  color: #fff;
+}
+
+.nav-btn:hover {
+  background: #2563eb;
+  color: #fff;
+}
+
+/* =========================
+   HAMBURGER (Mobile)
+========================= */
+.hamburger {
+  width: 28px;
+  height: 22px;
+  display: none;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+  z-index: 1001;
+}
+
+.hamburger span {
+  width: 100%;
+  height: 3px;
+  background: #333;
+  border-radius: 3px;
+  transition: 0.3s ease;
+}
+
+/* Hamburger animation */
+.hamburger.active span:nth-child(1) {
+  transform: translateY(9px) rotate(45deg);
+}
+.hamburger.active span:nth-child(2) {
+  opacity: 0;
+}
+.hamburger.active span:nth-child(3) {
+  transform: translateY(-9px) rotate(-45deg);
+}
+
+/* Mobile buttons (hidden on desktop) */
+.mobile-buttons {
+  display: none;
+}
+
+/* =========================
+   MOBILE RESPONSIVE
+========================= */
+@media (max-width: 768px) {
+
+  /* Hide desktop buttons */
+  .nav-right {
+    display: none;
+  }
+
+  /* Show hamburger */
+  .hamburger {
+    display: flex;
+  }
+
+  /* Sliding Side Menu */
+  .nav-links {
+    position: fixed;
+    top: 64px;
+    right: -100%;
+    width: 240px;
+    height: calc(100vh - 64px);
+
+    background: rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+
+    flex-direction: column;
+    padding-top: 20px;
+    gap: 16px;
+
+    transition: 0.3s ease-in-out;
+    box-shadow: -3px 0 12px rgba(0, 0, 0, 0.12);
+    z-index: 1000;
+  }
+
+  /* Slide open */
+  .nav-links.open {
+    right: 0;
+  }
+
+  /* Center links in mobile */
+  .nav-links li {
+    text-align: center;
+  }
+
+  /* White text for transparency */
+  .nav-links li a {
+    color: #fff;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  }
+
+  /* Buttons inside mobile menu */
+  .mobile-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px;
+  }
+}
+
+/* =========================
+   BACKDROP WHEN MENU OPEN
+========================= */
+.nav-backdrop {
+  position: fixed;
+  top: 64px;
+  left: 0;
+  width: 100%;
+  height: calc(100vh - 64px);
+  background: rgba(0, 0, 0, 0.35);
+  z-index: 500;
+}
