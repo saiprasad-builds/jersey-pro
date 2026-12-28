@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export const useTshirtStore = create((set, get) => ({
+export const useTshirtStore = create((set) => ({
 
   // ==========================
   // COLORS / PATTERNS

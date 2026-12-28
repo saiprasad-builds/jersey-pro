@@ -1,45 +1,88 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 
-export default function Tshirt({ canvasRef, url = "/models/newuv.glb", onPlace }) {
-  const group = useRef();
+export default function Tshirt({
+  canvasRef,
+  url = "/models/newuv.glb",
+  garment,
+  onPlace,
+  onReady,
+  textureRevisionRef,
+}) {
   const gltf = useGLTF(url);
-
-  // create and keep a single texture instance when canvas becomes available
-  const textureRef = useRef(null);
-  useEffect(() => {
+  const texture = useMemo(() => {
     const canvas = canvasRef?.current;
-    if (!canvas) return;
+    if (!canvas) return null;
 
-    if (!textureRef.current) {
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.flipY = false;
-      tex.encoding = THREE.sRGBEncoding;
-      tex.minFilter = THREE.LinearFilter;
-      tex.magFilter = THREE.LinearFilter;
-      tex.anisotropy = 16;
-      textureRef.current = tex;
-    }
-    textureRef.current.image = canvas;
-    textureRef.current.needsUpdate = true;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.flipY = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = 16;
+    return tex;
   }, [canvasRef]);
 
-  // keep needsUpdate toggling each RAF for smooth live updates
-  useEffect(() => {
-    let raf = null;
-    const tick = () => {
-      if (textureRef.current) textureRef.current.needsUpdate = true;
-      raf = requestAnimationFrame(tick);
-    };
-    tick();
-    return () => { if (raf) cancelAnimationFrame(raf); };
-  }, []);
+  const lastTextureRevision = useRef(-1);
+  useFrame(() => {
+    if (
+      texture &&
+      textureRevisionRef &&
+      lastTextureRevision.current !== textureRevisionRef.current
+    ) {
+      // Three.js uploads the canvas only after its needsUpdate flag changes.
+      // eslint-disable-next-line react-hooks/immutability
+      texture.needsUpdate = true;
+      lastTextureRevision.current = textureRevisionRef.current;
+    }
+  });
 
-  // normalize model size and add to group once
-  useEffect(() => {
-    if (!gltf || !gltf.scene || !group.current) return;
-    const model = gltf.scene;
+  useEffect(() => () => texture?.dispose(), [texture]);
+
+  const model = useMemo(() => {
+    if (!gltf?.scene || !texture) return null;
+    const model = gltf.scene.clone(true);
+
+    model.traverse((child) => {
+      if (!child.isMesh) return;
+
+      child.geometry = child.geometry.clone();
+      const position = child.geometry.getAttribute("position");
+      const uv = child.geometry.getAttribute("uv");
+      if (garment?.projectionBounds && position && uv) {
+        const { x, y } = garment.projectionBounds;
+        const xRange = x[1] - x[0] || 1;
+        const yRange = y[1] - y[0] || 1;
+        for (let i = 0; i < uv.count; i++) {
+          const u = THREE.MathUtils.clamp((position.getX(i) - x[0]) / xRange, 0, 1);
+          const v = THREE.MathUtils.clamp((position.getY(i) - y[0]) / yRange, 0, 1);
+          const side = position.getZ(i) < 0 ? 1 : 0;
+          uv.setXY(i, side * 0.5 + u * 0.5, v);
+        }
+        uv.needsUpdate = true;
+      }
+
+      const originalMaterials = Array.isArray(child.material)
+        ? child.material
+        : [child.material];
+      const materials = originalMaterials.map((original) => {
+        const material = original.clone();
+        const usesDesignTexture =
+          !garment ||
+          garment.textureMaterials?.includes(material.name) ||
+          garment.textureMeshes?.includes(child.name);
+        if (usesDesignTexture) {
+          material.map = texture;
+          material.color.set("#ffffff");
+          material.needsUpdate = true;
+        }
+        return material;
+      });
+      child.material = Array.isArray(child.material) ? materials : materials[0];
+    });
+
     model.updateMatrixWorld(true);
 
     const box = new THREE.Box3().setFromObject(model);
@@ -51,44 +94,26 @@ export default function Tshirt({ canvasRef, url = "/models/newuv.glb", onPlace }
     model.scale.setScalar(s);
     model.position.y = -box.min.y * s;
 
-    if (!group.current.children.includes(model)) group.current.add(model);
-  }, [gltf]);
+    return model;
+  }, [gltf, garment, texture]);
 
-  // apply single shared material (map updated later)
   useEffect(() => {
-    const tex = textureRef.current || null;
-    const baseMat = new THREE.MeshStandardMaterial({
-      map: tex || null,
-      roughness: 0.6,
-      metalness: 0.05,
-      side: THREE.DoubleSide,
-    });
+    if (model) onReady?.();
+  }, [model, onReady]);
 
-    if (!gltf || !gltf.scene) return;
-    gltf.scene.traverse((child) => {
-      if (child.isMesh) {
-        child.material = baseMat;
-        child.material.map = tex || null;
-        child.material.needsUpdate = true;
-      }
+  useEffect(() => () => {
+    model?.traverse((child) => {
+      if (!child.isMesh) return;
+      child.geometry.dispose();
+      const materials = Array.isArray(child.material)
+        ? child.material
+        : [child.material];
+      materials.forEach((material) => material.dispose());
     });
-  }, [gltf]);
+  }, [model]);
 
-  // when texture becomes available update materials
-  useEffect(() => {
-    const tex = textureRef.current;
-    if (!tex || !gltf || !gltf.scene) return;
-    gltf.scene.traverse((child) => {
-      if (child.isMesh && child.material) {
-        child.material.map = tex;
-        child.material.needsUpdate = true;
-      }
-    });
-  }, [/* purposely empty: triggered when textureRef set */]);
-
-  return (
+  return model && (
     <group
-      ref={group}
       onPointerDown={(e) => {
         if (!onPlace || !e.uv) return;
         e.stopPropagation();
@@ -99,6 +124,8 @@ export default function Tshirt({ canvasRef, url = "/models/newuv.glb", onPlace }
         e.stopPropagation();
         onPlace(e.uv);
       }}
-    />
+    >
+      <primitive object={model} />
+    </group>
   );
 }

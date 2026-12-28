@@ -1,18 +1,14 @@
 // src/components/scene/Mainscene.jsx
-import React, { useRef, useEffect, useCallback, useState } from "react";
+import React, { Suspense, useRef, useEffect, useCallback, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { useTshirtStore } from "../store/tshirtStore";
+import { DEFAULT_GARMENT, GARMENTS } from "../config/garments";
+import DesignerToolbar from "../components/DesignerToolbar";
+import ModelErrorBoundary from "../components/models/ModelErrorBoundary";
 import Tshirt from "../components/models/Tshirt";
 import "./scene.css";
-
-// Add a .glb file to public/models, then uncomment its line.
-const GARMENTS = [
-  { name: "T-shirt", url: "/models/newuv.glb" },
-  // { name: "Hoodie", url: "/models/hoodie.glb" },
-  // { name: "Pants", url: "/models/pants.glb" },
-];
 
 // Draw curved text arc
 function drawArc(ctx, text, radius) {
@@ -43,17 +39,66 @@ function drawArc(ctx, text, radius) {
 
 export default function Mainscene() {
   const canvasRef = useRef(null);
+  const textureRevisionRef = useRef(0);
   const modelGroupRef = useRef(null);
   const [showInst, setShowInst] = useState(false);
-  const [garment, setGarment] = useState(GARMENTS[0]);
+  const [garment, setGarment] = useState(DEFAULT_GARMENT);
+  const [modelStatus, setModelStatus] = useState("checking");
+  const [modelMessage, setModelMessage] = useState("");
   const [layers, setLayers] = useState([]);
   const [selected, setSelected] = useState(null);
   const [moving, setMoving] = useState(false);
   const [stickerError, setStickerError] = useState("");
+  const [isExporting, setIsExporting] = useState(false);
   const [words, setWords] = useState("");
   const [wordColor, setWordColor] = useState("#000000");
   const nextId = useRef(1);
   const active = layers.find((layer) => layer.id === selected);
+
+  const selectGarment = (nextGarment) => {
+    setModelStatus("checking");
+    setModelMessage("");
+    setStickerError("");
+    setGarment(nextGarment);
+  };
+
+  const markModelReady = useCallback(() => {
+    setModelStatus("ready");
+    setModelMessage("");
+  }, []);
+
+  const reportModelError = useCallback((error) => {
+    console.error("Garment model failed to load.", error);
+    setModelMessage(`Could not load ${garment.name}: ${error.message || error}`);
+    setModelStatus("error");
+  }, [garment.name]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(garment.modelPath, { method: "HEAD", signal: controller.signal })
+      .then((response) => {
+        const contentType = response.headers.get("content-type") || "";
+        if (
+          response.status === 404 ||
+          response.status === 410 ||
+          contentType.includes("text/html")
+        ) {
+          setModelStatus("missing");
+          return;
+        }
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        setModelStatus("loading");
+      })
+      .catch((error) => {
+        if (error.name === "AbortError") return;
+        setModelMessage(`Could not check ${garment.name}: ${error.message || error}`);
+        setModelStatus("error");
+      });
+
+    return () => controller.abort();
+  }, [garment.modelPath, garment.name]);
 
   // Store
   const color = useTshirtStore((s) => s.color);
@@ -85,6 +130,8 @@ export default function Mainscene() {
   const logos = useTshirtStore((s) => s.logos);
 
   const CANVAS_SIZE = 2048;
+  const { front: FRONT, back: BACK, armLeft: ARM_L, armRight: ARM_R } =
+    garment.printAreas;
 
   const addLayer = (img, label, size) => {
     const id = nextId.current++;
@@ -148,10 +195,110 @@ export default function Mainscene() {
     updateLayer({ x: uv.x, y: uv.y });
   };
 
-  const FRONT = { u0: 0.0, u1: 0.55, v0: 0.05, v1: 0.85 };
-  const BACK = { u0: 0.6, u1: 1.0, v0: 0.55, v1: 0.95 };
-  const ARM_L = { u0: 0.6, u1: 0.82, v0: 0.05, v1: 0.45 };
-  const ARM_R = { u0: 0.82, u1: 1.0, v0: 0.05, v1: 0.45 };
+  const SAVE_KEY = "jersey-design";
+
+  const toData = (img) => {
+    const scale = Math.min(1, 800 / Math.max(img.width, img.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Unable to create a canvas for saving this layer.");
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/png");
+  };
+
+  const saveDesign = () => {
+    const design = { ...useTshirtStore.getState() };
+    delete design.customPattern;
+    delete design.logos;
+    try {
+      const savedLayers = layers.map(({ img, ...layer }) => ({
+        ...layer,
+        src: toData(img),
+      }));
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ design, layers: savedLayers }));
+      alert("Design saved in this browser.");
+    } catch (error) {
+      const reason =
+        error?.name === "QuotaExceededError"
+          ? "Browser storage is full. Remove or shrink a logo."
+          : "An image could not be saved.";
+      alert(`Could not save the design. ${reason}`);
+    }
+  };
+
+  const loadDesign = async () => {
+    try {
+      const data = JSON.parse(localStorage.getItem(SAVE_KEY));
+      if (!data) {
+        alert("No saved design yet.");
+        return;
+      }
+
+      const loadedLayers = await Promise.all(
+        data.layers.map(async ({ src, ...layer }) => {
+          const img = new Image();
+          img.src = src;
+          await img.decode();
+          return { ...layer, img };
+        })
+      );
+      useTshirtStore.setState(data.design);
+      setLayers(loadedLayers);
+      setSelected(loadedLayers.at(-1)?.id ?? null);
+      setMoving(false);
+      nextId.current = Math.max(0, ...loadedLayers.map((layer) => layer.id)) + 1;
+      setStickerError("");
+    } catch {
+      alert("The saved design could not be loaded.");
+    }
+  };
+
+  const downloadGLB = async () => {
+    if (modelStatus !== "ready" || !modelGroupRef.current?.children.length) {
+      setStickerError("Wait for the garment model to finish loading before exporting.");
+      return;
+    }
+
+    setIsExporting(true);
+    setStickerError("");
+    try {
+      const model = modelGroupRef.current.clone(true);
+      model.position.set(0, 0, 0);
+      model.rotation.set(0, 0, 0);
+      model.scale.set(1, 1, 1);
+      model.updateMatrixWorld(true);
+
+      const { GLTFExporter } = await import("three/examples/jsm/exporters/GLTFExporter.js");
+      const exporter = new GLTFExporter();
+      const result = await exporter.parseAsync(model, {
+        binary: true,
+        onlyVisible: true,
+      });
+      const blob = new Blob([result], { type: "model/gltf-binary" });
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = `${garment.id}-design.glb`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (error) {
+      console.error("GLB export failed.", error);
+      setStickerError(`GLB export failed: ${error.message || error}`);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const removeLayer = () => {
+    const remaining = layers.filter((layer) => layer.id !== selected);
+    setLayers(remaining);
+    setSelected(remaining.at(-1)?.id ?? null);
+    if (!remaining.length) setMoving(false);
+  };
 
   // Load fonts dynamically
   useEffect(() => {
@@ -186,7 +333,7 @@ export default function Mainscene() {
   }, []);
 
   // Map UV according to side
-  const mapUV = (data) => {
+  const mapUV = useCallback((data) => {
     let box = FRONT;
 
     if (data.side === "back") box = BACK;
@@ -197,10 +344,10 @@ export default function Mainscene() {
       x: box.u0 + data.uv.u * (box.u1 - box.u0),
       y: box.v1 - data.uv.v * (box.v1 - box.v0),
     };
-  };
+  }, [FRONT, BACK, ARM_L, ARM_R]);
 
   // Draw text
-  const drawText = (ctx, txt, data, pxSize, fillStyle) => {
+  const drawText = useCallback((ctx, txt, data, pxSize, fillStyle) => {
     if (!txt) return;
 
     const uv = mapUV(data);
@@ -230,7 +377,7 @@ export default function Mainscene() {
     }
 
     ctx.restore();
-  };
+  }, [mapUV, fontSizeBase, fontFamily]);
 
   // Main drawing
   const drawTexture = useCallback(() => {
@@ -791,7 +938,9 @@ if (patternKey === "scratches") {
     if (customPattern) {
       try {
         ctx.drawImage(customPattern, 0, 0, CANVAS_SIZE, CANVAS_SIZE);
-      } catch {}
+      } catch (error) {
+        console.error("Could not draw the custom pattern.", error);
+      }
     }
 
     // Logos
@@ -813,7 +962,9 @@ if (patternKey === "scratches") {
 
       try {
         ctx.drawImage(l.img, -w / 2, -h / 2, w, h);
-      } catch {}
+      } catch (error) {
+        console.error("Could not draw an uploaded logo.", error);
+      }
 
       ctx.restore();
     });
@@ -837,7 +988,20 @@ if (patternKey === "scratches") {
         height
       );
     });
+    textureRevisionRef.current += 1;
   }, [
+    FRONT.u0,
+    FRONT.u1,
+    ARM_L.u0,
+    ARM_L.u1,
+    ARM_L.v0,
+    ARM_L.v1,
+    ARM_R.u0,
+    ARM_R.u1,
+    ARM_R.v0,
+    ARM_R.v1,
+    drawText,
+    mapUV,
     layers,
     color,
     secondary,
@@ -858,8 +1022,6 @@ if (patternKey === "scratches") {
     numberColor,
     armLeftColor,
     armRightColor,
-    fontFamily,
-    fontSizeBase,
     logos,
   ]);
 
@@ -871,19 +1033,7 @@ if (patternKey === "scratches") {
       return canvasRef.current.toDataURL("image/png");
     };
 
-    let raf = null;
-    let last = 0;
-    const loop = (t) => {
-      if (t - last > 33) {
-        drawTexture();
-        last = t;
-      }
-      raf = requestAnimationFrame(loop);
-    };
-
-    raf = requestAnimationFrame(loop);
     return () => {
-      if (raf) cancelAnimationFrame(raf);
       window.getJerseyTexture = undefined;
     };
   }, [drawTexture]);
@@ -932,6 +1082,32 @@ if (patternKey === "scratches") {
   // ===================================================
   return (
     <div className="viewer">
+      <DesignerToolbar
+        garments={GARMENTS}
+        garment={garment}
+        onSelectGarment={selectGarment}
+        onUploadLogo={uploadLogo}
+        words={words}
+        onWordsChange={setWords}
+        wordColor={wordColor}
+        onWordColorChange={setWordColor}
+        onAddText={addText}
+        layers={layers}
+        selected={selected}
+        onSelectLayer={setSelected}
+        activeLayer={active}
+        moving={moving}
+        onToggleMoving={() => setMoving((value) => !value)}
+        onSizeChange={(size) => updateLayer({ size })}
+        onRemoveLayer={removeLayer}
+        onSave={saveDesign}
+        onLoad={loadDesign}
+        onDownload={downloadGLB}
+        downloadDisabled={modelStatus !== "ready" || isExporting}
+        isDownloading={isExporting}
+        error={stickerError}
+      />
+
       <div className="instructions-toggle" onClick={() => setShowInst(!showInst)}>?</div>
 
       {showInst && (
@@ -957,82 +1133,30 @@ if (patternKey === "scratches") {
         </div>
       )}
 
-      <div style={{ position: "absolute", top: 12, left: 12, right: 60, zIndex: 5, display: "flex", flexWrap: "wrap", gap: 8 }}>
-        {GARMENTS.map((item) => (
-          <button
-            key={item.url}
-            aria-pressed={item === garment}
-            onClick={() => setGarment(item)}
-            style={{ fontWeight: item === garment ? "bold" : "normal", padding: "6px 12px" }}
-          >
-            {item.name}
-          </button>
-        ))}
-        <label style={{ background: "#fff", color: "#000", padding: "6px 12px", cursor: "pointer" }}>
-          Upload logo
-          <input type="file" accept="image/*" hidden onChange={uploadLogo} />
-        </label>
-        <input
-          value={words}
-          placeholder="Your text"
-          maxLength={24}
-          onChange={(e) => setWords(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && addText()}
-        />
-        <input
-          type="color"
-          aria-label="Text colour"
-          value={wordColor}
-          onChange={(e) => setWordColor(e.target.value)}
-        />
-        <button onClick={addText}>Add text</button>
-        {active && (
-          <>
-            <select
-              aria-label="Layer"
-              value={selected}
-              onChange={(e) => setSelected(Number(e.target.value))}
-            >
-              {layers.map((layer) => (
-                <option key={layer.id} value={layer.id}>{layer.label}</option>
-              ))}
-            </select>
-            <button onClick={() => setMoving(!moving)}>{moving ? "Done" : "Move"}</button>
-            <input
-              type="range"
-              aria-label="Size"
-              min="0.03"
-              max="0.5"
-              step="0.01"
-              value={active.size}
-              onChange={(e) => updateLayer({ size: Number(e.target.value) })}
-            />
-            <button onClick={() => {
-              const remaining = layers.filter((layer) => layer.id !== selected);
-              setLayers(remaining);
-              setSelected(remaining.at(-1)?.id ?? null);
-              if (!remaining.length) setMoving(false);
-            }}>Remove</button>
-          </>
-        )}
-        {stickerError && <span role="alert">{stickerError}</span>}
-      </div>
-
       <div className="canvas-wrapper">
-        <Canvas camera={{ position: [0, 1.4, 4], fov: 35 }}>
+        <Canvas
+          camera={{ position: [0, 1.4, 4], fov: 35 }}
+          gl={{ preserveDrawingBuffer: true }}
+        >
           <ambientLight intensity={0.6} />
           <directionalLight position={[2, 5, 3]} intensity={1} />
 
           {/* model group receives ref so we can rotate for screenshots */}
           <group ref={modelGroupRef} position={[0.8, -0.5, 0]}>
-            <Tshirt
-              key={garment.url}
-              url={garment.url}
-              onPlace={moving ? placeLayer : undefined}
-              canvasRef={canvasRef}
-              rotation={[0, Math.PI * 0.05, 0]}
-              scale={[1.1, 1.1, 1.1]}
-            />
+            {(modelStatus === "loading" || modelStatus === "ready") && (
+              <ModelErrorBoundary key={garment.id} onError={reportModelError}>
+                <Suspense fallback={null}>
+                  <Tshirt
+                    url={garment.modelPath}
+                    garment={garment}
+                    onPlace={moving ? placeLayer : undefined}
+                    onReady={markModelReady}
+                    canvasRef={canvasRef}
+                    textureRevisionRef={textureRevisionRef}
+                  />
+                </Suspense>
+              </ModelErrorBoundary>
+            )}
           </group>
 
           <OrbitControls
@@ -1047,6 +1171,21 @@ if (patternKey === "scratches") {
             target={[0.8, -0.5, 0]}
           />
         </Canvas>
+        {modelStatus !== "ready" && (
+          <div
+            className="model-status"
+            role={modelStatus === "error" ? "alert" : "status"}
+            aria-live="polite"
+          >
+            {modelStatus === "missing"
+              ? `${garment.name} is coming soon.`
+              : modelStatus === "error"
+                ? modelMessage
+                : modelStatus === "checking"
+                  ? `Checking ${garment.name} model...`
+                  : `Loading ${garment.name}...`}
+          </div>
+        )}
       </div>
 
       {/* hidden 2D texture canvas */}

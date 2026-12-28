@@ -111,12 +111,9 @@ export default function JerseyTexture() {
     drawPlayerText(ctx);
 
     // UPDATE TEXTURE
-    texture.image = canvas;
+    // eslint-disable-next-line react-hooks/immutability
     texture.needsUpdate = true;
   });
-
-  // Export button uses this
-  window.getJerseyTexture = async () => canvasRef.current.toDataURL("image/png");
 
   return <primitive object={texture} attach="map" />;
 }

@@ -1,18 +1,18 @@
-import React from "react";
+import { lazy, Suspense } from "react";
+import ConfiguratorSteps from "../components/ConfiguratorSteps";
 import CustomizerPanel from "../components/CustomizerPanel";
-import Mainscene from "../scene/Mainscene";
-import "../scene/scene.css";     // ✅ THIS IS CORRECT
+import "../scene/scene.css";
+
+const Mainscene = lazy(() => import("../scene/Mainscene"));
 
 export default function Customize() {
   return (
     <div className="customize-page">
+      <ConfiguratorSteps />
+      <Suspense fallback={<div className="viewer" role="status">Loading 3D designer...</div>}>
+        <Mainscene />
+      </Suspense>
       <CustomizerPanel />
-
-      <div className="viewer">
-        <div className="canvas-wrapper">
-          <Mainscene />
-        </div>
-      </div>
     </div>
   );
 }

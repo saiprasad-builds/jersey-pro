@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import "./cart.css"; // optional styles
 
 export default function CartPage() {
-  const [cart, setCart] = useState([]);
+  const [cart, setCart] = useState(() =>
+    JSON.parse(localStorage.getItem("cart") || "[]")
+  );
   const [checkoutMode, setCheckoutMode] = useState(false);
 
   const [form, setForm] = useState({
@@ -12,12 +14,6 @@ export default function CartPage() {
     city: "",
     pincode: "",
   });
-
-  // Load cart
-  useEffect(() => {
-    const c = JSON.parse(localStorage.getItem("cart") || "[]");
-    setCart(c);
-  }, []);
 
   const updateQty = (id, qty) => {
     if (qty < 1) return;

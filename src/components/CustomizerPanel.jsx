@@ -21,7 +21,6 @@ export default function CustomizerPanel() {
   const secondary = useTshirtStore((s) => s.secondary);
   const patternKey = useTshirtStore((s) => s.patternKey);
   const patternColor = useTshirtStore((s) => s.patternColor);
-  const customPattern = useTshirtStore((s) => s.customPattern);
 
   const setColor = useTshirtStore((s) => s.setColor);
   const setSecondary = useTshirtStore((s) => s.setSecondary);
@@ -89,11 +88,7 @@ export default function CustomizerPanel() {
 
   const brushColor = useTshirtStore((s) => s.brushColor);
   const brushSize = useTshirtStore((s) => s.brushSize);
-  const isPaintingMode = useTshirtStore((s) => s.isPaintingMode);
 
-  const setBrushColor = useTshirtStore((s) => s.setBrushColor);
-  const setBrushSize = useTshirtStore((s) => s.setBrushSize);
-  const setIsPaintingMode = useTshirtStore((s) => s.setIsPaintingMode);
 
   // refs
   const dragAreaRef = useRef(null);
@@ -226,19 +221,6 @@ export default function CustomizerPanel() {
     ctx.clearRect(0, 0, drawRef.current.width, drawRef.current.height);
   };
 
-  const exportPNG = async () => {
-    if (typeof window.getJerseyTexture !== "function") {
-      console.warn("getJerseyTexture not available");
-      alert("Texture export not available");
-      return;
-    }
-    const data = await window.getJerseyTexture();
-    const a = document.createElement("a");
-    a.href = data;
-    a.download = "jersey_texture.png";
-    a.click();
-  };
-
   // ----------------------------
   // Save Design (front + back screenshots + metadata)
   // ----------------------------
@@ -358,15 +340,11 @@ export default function CustomizerPanel() {
 
   return (
     <aside className="modern-panel">
-      <video className="panel-bg-video" autoPlay loop muted playsInline>
-        <source src="/videos/loop.mp4" type="video/mp4" />
-      </video>
-
       <div className="panel-content">
         <h2>Customize Jersey</h2>
 
         {/* Colors */}
-        <div className="section">
+        <div className="section" id="step-design">
           <h3>Colors</h3>
           <label>Primary</label>
           <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
@@ -381,7 +359,7 @@ export default function CustomizerPanel() {
         </div>
 
         {/* Text inputs */}
-        <div className="section">
+        <div className="section" id="step-text">
           <h3>Text</h3>
           <label>Team Name</label>
           <textarea value={teamName} onChange={(e) => setTeamName(e.target.value)} />
@@ -404,7 +382,7 @@ export default function CustomizerPanel() {
         </div>
 
         {/* Select target */}
-        <div className="section">
+        <div className="section" id="step-placement">
           <h3>Move Element</h3>
           <select
             value={activeText === "logo" ? `logo_${activeLogoId}` : activeText}
@@ -503,17 +481,16 @@ export default function CustomizerPanel() {
         </div>
 
         {/* Logos */}
-        <div className="section">
+        <div className="section" id="step-logos">
           <h3>Logos</h3>
           <button onClick={() => logoRef.current.click()} className="upload">Upload Logo</button>
           <input ref={logoRef} type="file" accept="image/*" style={{ display: "none" }} onChange={onUploadLogo} />
         </div>
 
-        <button className="export-btn" onClick={exportPNG}>Export Texture PNG</button>
-
-        {/* SAVE + CART */}
-        <button className="save-btn" onClick={saveDesign}>Save Design</button>
-        <button className="cart-btn" onClick={addToCart}>Add to Cart</button>
+        <div id="step-export" className="panel-actions">
+          <button className="save-btn" onClick={saveDesign}>Save Design</button>
+          <button className="cart-btn" onClick={addToCart}>Add to Cart</button>
+        </div>
       </div>
 
       {/* Draw modal */}

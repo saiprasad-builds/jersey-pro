@@ -158,9 +158,9 @@
    INSTRUCTION TOGGLE BUTTON
 =============================== */
 .instructions-toggle {
-  position: absolute;
-  top: 14px;
-  right: 14px;
+  position: static;
+  align-self: flex-end;
+  flex: 0 0 38px;
   z-index: 15;
 
   width: 38px;
@@ -190,9 +190,9 @@
    INSTRUCTIONS OVERLAY
 =============================== */
 .instructions-overlay {
-  position: absolute;
-  top: 60px;
-  right: 14px;
+  position: static;
+  align-self: flex-end;
+  box-sizing: border-box;
   z-index: 14;
 
   width: 300px;
@@ -258,6 +258,20 @@
   height: 100% !important;
 }
 
+.model-status {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  color: #183047;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+
 /* ===============================
    RESPONSIVE BEHAVIOR
 =============================== */
@@ -290,5 +304,197 @@
 
   .device-section ul {
     font-size: 13px;
+  }
+}
+
+/* Configurator layout */
+.customize-page {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr) minmax(280px, 320px);
+  grid-template-areas: "steps model options";
+  align-items: start;
+  gap: 12px;
+  min-height: calc(100vh - 64px);
+}
+
+.configurator-steps {
+  grid-area: steps;
+  position: sticky;
+  top: 76px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 10px;
+  border: 1px solid #dce2e8;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(16, 36, 56, 0.08);
+}
+
+.configurator-steps__eyebrow {
+  margin: 0 8px 8px;
+  color: #597084;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.configurator-steps__button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 42px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #1b2b3b;
+  text-align: left;
+  cursor: pointer;
+}
+
+.configurator-steps__button:hover,
+.configurator-steps__button:focus-visible {
+  background: #edf3f8;
+}
+
+.configurator-steps__number {
+  color: #287c78;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.customize-page > .viewer {
+  grid-area: model;
+  width: auto;
+  min-width: 0;
+  flex: initial;
+}
+
+.customize-page > .modern-panel {
+  grid-area: options;
+  position: sticky;
+  top: 76px;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  height: calc(100vh - 88px);
+  min-height: 0;
+  padding: 14px;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+
+.modern-panel {
+  position: relative;
+}
+
+.customize-page .canvas-wrapper {
+  height: calc(100vh - 245px);
+  min-height: 400px;
+  max-height: 900px;
+}
+
+@media (max-width: 1100px) {
+  .customize-page {
+    grid-template-columns: 148px minmax(0, 1fr) 280px;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .configurator-steps {
+    padding: 10px 6px;
+  }
+
+  .configurator-steps__button {
+    gap: 6px;
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 900px) {
+  .customize-page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "model"
+      "steps"
+      "options";
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .customize-page > .viewer {
+    width: 100%;
+  }
+
+  .customize-page > .modern-panel {
+    position: relative;
+    top: auto;
+    bottom: auto;
+    width: 100%;
+    height: auto;
+    max-height: 42vh;
+    padding: 12px;
+    border: 1px solid #dce2e8;
+    border-radius: 16px 16px 0 0;
+    background: #f8fafc;
+  }
+
+  .customize-page > .modern-panel::before {
+    content: "";
+    align-self: center;
+    flex: 0 0 4px;
+    width: 38px;
+    margin: 0 0 10px;
+    border-radius: 4px;
+    background: #aab5c0;
+  }
+
+  .customize-page .canvas-wrapper {
+    height: clamp(280px, 42vh, 430px);
+    min-height: 280px;
+  }
+
+  .configurator-steps {
+    position: sticky;
+    top: 60px;
+    z-index: 20;
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 8px;
+  }
+
+  .configurator-steps__eyebrow {
+    display: none;
+  }
+
+  .configurator-steps__button {
+    flex: 0 0 auto;
+    width: auto;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 400px) {
+  .customize-page {
+    padding: 6px;
+  }
+
+  .configurator-steps {
+    gap: 2px;
+    padding: 6px 4px;
+  }
+
+  .configurator-steps__button {
+    gap: 4px;
+    padding: 7px 5px;
+    font-size: 12px;
+  }
+
+  .configurator-steps__number {
+    font-size: 10px;
   }
 }
