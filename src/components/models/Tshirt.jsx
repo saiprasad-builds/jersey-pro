@@ -1,10 +1,10 @@
-import React, { useMemo, useEffect, useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
 
-export default function Tshirt({ canvasRef }) {
+export default function Tshirt({ canvasRef, url = "/models/newuv.glb", onPlace }) {
   const group = useRef();
-  const gltf = useGLTF("/models/newuv.glb");
+  const gltf = useGLTF(url);
 
   // create and keep a single texture instance when canvas becomes available
   const textureRef = useRef(null);
@@ -86,5 +86,19 @@ export default function Tshirt({ canvasRef }) {
     });
   }, [/* purposely empty: triggered when textureRef set */]);
 
-  return <group ref={group} />;
+  return (
+    <group
+      ref={group}
+      onPointerDown={(e) => {
+        if (!onPlace || !e.uv) return;
+        e.stopPropagation();
+        onPlace(e.uv);
+      }}
+      onPointerMove={(e) => {
+        if (!onPlace || !e.uv || e.buttons !== 1) return;
+        e.stopPropagation();
+        onPlace(e.uv);
+      }}
+    />
+  );
 }

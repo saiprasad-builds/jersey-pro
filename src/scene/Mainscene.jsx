@@ -7,6 +7,13 @@ import { useTshirtStore } from "../store/tshirtStore";
 import Tshirt from "../components/models/Tshirt";
 import "./scene.css";
 
+// Add a .glb file to public/models, then uncomment its line.
+const GARMENTS = [
+  { name: "T-shirt", url: "/models/newuv.glb" },
+  // { name: "Hoodie", url: "/models/hoodie.glb" },
+  // { name: "Pants", url: "/models/pants.glb" },
+];
+
 // Draw curved text arc
 function drawArc(ctx, text, radius) {
   if (!radius) {
@@ -38,6 +45,15 @@ export default function Mainscene() {
   const canvasRef = useRef(null);
   const modelGroupRef = useRef(null);
   const [showInst, setShowInst] = useState(false);
+  const [garment, setGarment] = useState(GARMENTS[0]);
+  const [layers, setLayers] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [moving, setMoving] = useState(false);
+  const [stickerError, setStickerError] = useState("");
+  const [words, setWords] = useState("");
+  const [wordColor, setWordColor] = useState("#000000");
+  const nextId = useRef(1);
+  const active = layers.find((layer) => layer.id === selected);
 
   // Store
   const color = useTshirtStore((s) => s.color);
@@ -69,6 +85,68 @@ export default function Mainscene() {
   const logos = useTshirtStore((s) => s.logos);
 
   const CANVAS_SIZE = 2048;
+
+  const addLayer = (img, label, size) => {
+    const id = nextId.current++;
+    setLayers((all) => [...all, { id, label: `${id}. ${label}`, img, x: 0.28, y: 0.5, size }]);
+    setSelected(id);
+    setMoving(true);
+    setStickerError("");
+  };
+
+  const uploadLogo = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const src = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(src);
+      addLayer(img, "Logo", 0.12);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(src);
+      setStickerError("Unable to load this image.");
+    };
+    img.src = src;
+    e.target.value = "";
+  };
+
+  const addText = () => {
+    const text = words.trim();
+    if (!text) return;
+
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      setStickerError("Unable to create a text layer.");
+      return;
+    }
+
+    const font = "bold 160px Arial, sans-serif";
+    ctx.font = font;
+    canvas.width = Math.ceil(ctx.measureText(text).width) + 40;
+    canvas.height = 220;
+    ctx.font = font;
+    ctx.fillStyle = wordColor;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+    addLayer(canvas, text, 0.2);
+    setWords("");
+  };
+
+  const updateLayer = (changes) =>
+    setLayers((all) =>
+      all.map((layer) =>
+        layer.id === selected ? { ...layer, ...changes } : layer
+      )
+    );
+
+  const placeLayer = (uv) => {
+    if (uv.x < 0 || uv.x > 1 || uv.y < 0 || uv.y > 1) return;
+    updateLayer({ x: uv.x, y: uv.y });
+  };
 
   const FRONT = { u0: 0.0, u1: 0.55, v0: 0.05, v1: 0.85 };
   const BACK = { u0: 0.6, u1: 1.0, v0: 0.55, v1: 0.95 };
@@ -747,7 +825,20 @@ if (patternKey === "scratches") {
 
     drawText(ctx, armLeftText, armLeft, 60, textColor);
     drawText(ctx, armRightText, armRight, 60, textColor);
+
+    layers.forEach((layer) => {
+      const width = layer.size * CANVAS_SIZE;
+      const height = (width * layer.img.height) / layer.img.width;
+      ctx.drawImage(
+        layer.img,
+        layer.x * CANVAS_SIZE - width / 2,
+        layer.y * CANVAS_SIZE - height / 2,
+        width,
+        height
+      );
+    });
   }, [
+    layers,
     color,
     secondary,
     patternKey,
@@ -866,6 +957,67 @@ if (patternKey === "scratches") {
         </div>
       )}
 
+      <div style={{ position: "absolute", top: 12, left: 12, right: 60, zIndex: 5, display: "flex", flexWrap: "wrap", gap: 8 }}>
+        {GARMENTS.map((item) => (
+          <button
+            key={item.url}
+            aria-pressed={item === garment}
+            onClick={() => setGarment(item)}
+            style={{ fontWeight: item === garment ? "bold" : "normal", padding: "6px 12px" }}
+          >
+            {item.name}
+          </button>
+        ))}
+        <label style={{ background: "#fff", color: "#000", padding: "6px 12px", cursor: "pointer" }}>
+          Upload logo
+          <input type="file" accept="image/*" hidden onChange={uploadLogo} />
+        </label>
+        <input
+          value={words}
+          placeholder="Your text"
+          maxLength={24}
+          onChange={(e) => setWords(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && addText()}
+        />
+        <input
+          type="color"
+          aria-label="Text colour"
+          value={wordColor}
+          onChange={(e) => setWordColor(e.target.value)}
+        />
+        <button onClick={addText}>Add text</button>
+        {active && (
+          <>
+            <select
+              aria-label="Layer"
+              value={selected}
+              onChange={(e) => setSelected(Number(e.target.value))}
+            >
+              {layers.map((layer) => (
+                <option key={layer.id} value={layer.id}>{layer.label}</option>
+              ))}
+            </select>
+            <button onClick={() => setMoving(!moving)}>{moving ? "Done" : "Move"}</button>
+            <input
+              type="range"
+              aria-label="Size"
+              min="0.03"
+              max="0.5"
+              step="0.01"
+              value={active.size}
+              onChange={(e) => updateLayer({ size: Number(e.target.value) })}
+            />
+            <button onClick={() => {
+              const remaining = layers.filter((layer) => layer.id !== selected);
+              setLayers(remaining);
+              setSelected(remaining.at(-1)?.id ?? null);
+              if (!remaining.length) setMoving(false);
+            }}>Remove</button>
+          </>
+        )}
+        {stickerError && <span role="alert">{stickerError}</span>}
+      </div>
+
       <div className="canvas-wrapper">
         <Canvas camera={{ position: [0, 1.4, 4], fov: 35 }}>
           <ambientLight intensity={0.6} />
@@ -874,6 +1026,9 @@ if (patternKey === "scratches") {
           {/* model group receives ref so we can rotate for screenshots */}
           <group ref={modelGroupRef} position={[0.8, -0.5, 0]}>
             <Tshirt
+              key={garment.url}
+              url={garment.url}
+              onPlace={moving ? placeLayer : undefined}
               canvasRef={canvasRef}
               rotation={[0, Math.PI * 0.05, 0]}
               scale={[1.1, 1.1, 1.1]}
@@ -881,9 +1036,9 @@ if (patternKey === "scratches") {
           </group>
 
           <OrbitControls
-            enableRotate={true}
+            enableRotate={!moving}
             enableZoom={true}
-            enablePan={true}
+            enablePan={!moving}
             panSpeed={0.3}
             zoomSpeed={0.7}
             rotateSpeed={0.8}
